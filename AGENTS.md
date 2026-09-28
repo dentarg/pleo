@@ -48,6 +48,8 @@ not merely from the filename appearing in the file input.
 - For directory processing, name supporting files after the primary receipt
   metadata, excluding its optional comment, with consecutive `_2`, `_3`, and
   later suffixes. The CLI validates every group before submitting it.
+- Distinct comments may separate otherwise-identical primary receipt names;
+  supporting files are ambiguous and unsupported for those duplicate groups.
 - Open temporary host-browser tabs with `browser.newPage({background: true})`
   so automation does not steal window focus.
 - User-provided files are normally under `/app`; confirm with `pwd` and `ls`

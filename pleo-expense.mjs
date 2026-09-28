@@ -289,14 +289,9 @@ export async function discoverReceiptGroups(directory) {
       supportingByStem.set(supportingIdentity, supporting);
     } else if (parseReceiptFilename(filename)) {
       const identity = receiptIdentity(filename);
-
-      if (primaryByStem.has(identity)) {
-        throw new Error(
-          `Multiple primary receipts have the same name: ${identity}`,
-        );
-      }
-
-      primaryByStem.set(identity, filename);
+      const primaryFilenames = primaryByStem.get(identity) ?? [];
+      primaryFilenames.push(filename);
+      primaryByStem.set(identity, primaryFilenames);
     } else {
       invalid.push(filename);
     }
@@ -310,9 +305,18 @@ export async function discoverReceiptGroups(directory) {
     if (!primaryByStem.has(primaryStem)) {
       throw new Error(`Supporting files have no primary receipt: ${primaryStem}`);
     }
+
+    if (primaryByStem.get(primaryStem).length > 1) {
+      throw new Error(
+        `Supporting files match multiple primary receipts: ${primaryStem}`,
+      );
+    }
   }
 
-  const groups = [...primaryByStem].map(([primaryStem, primaryFilename]) => {
+  const groups = [...primaryByStem].flatMap(([
+    primaryStem,
+    primaryFilenames,
+  ]) => primaryFilenames.map((primaryFilename) => {
     const supporting = (supportingByStem.get(primaryStem) ?? [])
       .sort((left, right) => left.number - right.number);
     const expectedNumbers = supporting.map((_, index) => index + 2);
@@ -328,7 +332,7 @@ export async function discoverReceiptGroups(directory) {
       join(directory, primaryFilename),
       ...supporting.map(({filename}) => join(directory, filename)),
     ];
-  });
+  }));
 
   if (groups.length === 0) {
     throw new Error(`No primary receipt files found in ${directory}`);

@@ -91,6 +91,9 @@ consecutive suffixes starting at `_2`. PDF and PNG formats may be mixed:
 ```
 
 Supporting filenames do not need to repeat the primary receipt's comment.
+Comments may distinguish primary receipts whose other filename metadata is
+identical. Such receipts cannot have supporting files because a comment-free
+supporting filename would not identify which expense it belongs to.
 
 Preview or submit every receipt group in the directory:
 

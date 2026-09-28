@@ -202,6 +202,47 @@ test("groups a receipt directory with mixed receipt formats", async (context) =>
   );
 });
 
+test("groups identical receipt metadata by distinct comments", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-expense-test-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+  const stem = "2026-01-15_Example_Transit_42_EUR_transport_alpha_DE";
+  const filenames = [
+    `${stem}_Outbound.pdf`,
+    `${stem}_Return.pdf`,
+  ];
+
+  await Promise.all(
+    filenames.map((filename) => writeFile(join(directory, filename), "fixture")),
+  );
+
+  const groups = await discoverReceiptGroups(directory);
+
+  assert.deepEqual(
+    groups.map((group) => group.map((path) => basename(path))),
+    filenames.map((filename) => [filename]),
+  );
+});
+
+test("rejects ambiguous supporting files for identical metadata", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-expense-test-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+  const stem = "2026-01-15_Example_Transit_42_EUR_transport_alpha_DE";
+  const filenames = [
+    `${stem}_Outbound.pdf`,
+    `${stem}_Return.pdf`,
+    `${stem}_2.pdf`,
+  ];
+
+  await Promise.all(
+    filenames.map((filename) => writeFile(join(directory, filename), "fixture")),
+  );
+
+  await assert.rejects(
+    discoverReceiptGroups(directory),
+    /Supporting files match multiple primary receipts/,
+  );
+});
+
 test("parses expense metadata from a filename", () => {
   assert.deepEqual(
     parseReceiptFilename(
