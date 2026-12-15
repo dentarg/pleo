@@ -2,7 +2,7 @@
 
 import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
-import {readdir, readFile, stat} from "node:fs/promises";
+import {readdir, readFile, stat, writeFile} from "node:fs/promises";
 import {basename, extname, join} from "node:path";
 import process from "node:process";
 import {fileURLToPath, pathToFileURL} from "node:url";
@@ -88,6 +88,9 @@ Receipt filename:
 
 Supporting filename:
   YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY_N.{pdf,png}
+
+Directory output:
+  pleo-expenses.csv
 
 Example:
   2026-01-15_Example_Transit_42_EUR_category-token_project-token_DE.pdf
@@ -358,6 +361,39 @@ async function expandReceiptGroups(paths) {
   }
 
   return discoverReceiptGroups(paths[0]);
+}
+
+function csvCell(value) {
+  if (typeof value === "number") {
+    return String(value);
+  }
+
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+export function formatExpenseCsv(summaries, submittedDate) {
+  const rows = summaries.map((summary) => [
+    summary.amount,
+    summary.receiptDate,
+    submittedDate,
+    "",
+    [summary.merchant, summary.note].filter(Boolean).join(" — "),
+  ]);
+
+  return [
+    ["Amount", "Purchase date", "Receipt submitted", "Paid", "Description"],
+    ...rows,
+  ].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
+}
+
+export async function writeExpenseCsv(
+  directory,
+  summaries,
+  submittedDate = new Date().toISOString().slice(0, 10),
+) {
+  const path = join(directory, "pleo-expenses.csv");
+  await writeFile(path, formatExpenseCsv(summaries, submittedDate));
+  return path;
 }
 
 export async function extractPdfText(buffer) {
@@ -1189,6 +1225,16 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
+  let expenseDirectory = null;
+
+  if (
+    parsedOptions.command === "expense"
+    && parsedOptions.receipts?.length === 1
+    && (await stat(parsedOptions.receipts[0])).isDirectory()
+  ) {
+    [expenseDirectory] = parsedOptions.receipts;
+  }
+
   const receiptGroups = parsedOptions.command === "expense"
     ? await expandReceiptGroups(parsedOptions.receipts)
     : null;
@@ -1257,6 +1303,13 @@ export async function main(argv = process.argv.slice(2)) {
       }));
     }
 
+    const expenseCsvPath = expenseDirectory
+      ? await writeExpenseCsv(
+        expenseDirectory,
+        preparedExpenses.map(({summary}) => summary),
+      )
+      : null;
+
     const results = [];
 
     for (const prepared of preparedExpenses) {
@@ -1275,6 +1328,10 @@ export async function main(argv = process.argv.slice(2)) {
           process.stdout.write("\n");
         }
       }
+    }
+
+    if (expenseCsvPath && !parsedOptions.json) {
+      process.stdout.write(`CSV saved: ${expenseCsvPath}\n`);
     }
 
     if (parsedOptions.json) {

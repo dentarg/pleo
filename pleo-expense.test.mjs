@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtemp, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, join} from "node:path";
 import test from "node:test";
@@ -20,6 +20,7 @@ import {
   resolveCountryCode,
   selectUnique,
   summarizeRecentExpenses,
+  writeExpenseCsv,
 } from "./pleo-expense.mjs";
 
 test("parses a receipt", () => {
@@ -173,6 +174,25 @@ test("accepts supporting PDF files", () => {
       submit: false,
     },
   );
+});
+
+test("writes a directory expense CSV", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-expense-test-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+
+  const path = await writeExpenseCsv(directory, [{
+    amount: 42.5,
+    merchant: "Example Transit",
+    note: "Client \"dinner\", team",
+    receiptDate: "2026-01-15",
+  }], "2026-12-15");
+
+  assert.equal(basename(path), "pleo-expenses.csv");
+  assert.equal(await readFile(path, "utf8"), [
+    '"Amount","Purchase date","Receipt submitted","Paid","Description"',
+    '42.5,"2026-01-15","2026-12-15","","Example Transit — Client ""dinner"", team"',
+    "",
+  ].join("\n"));
 });
 
 test("groups a receipt directory with mixed receipt formats", async (context) => {

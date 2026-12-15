@@ -102,6 +102,11 @@ Preview or submit every receipt group in the directory:
 ./pleo expense receipts/ --submit
 ```
 
+Every directory run also writes `pleo-expenses.csv` inside that directory.
+Each row contains the numeric amount, purchase date, current receipt-submission
+date, an empty paid date, and a description combining the merchant and expense
+note. Direct receipt-file runs do not create a CSV.
+
 To have Claude Code or Codex analyze, reconcile, and rename an unprepared
 receipt directory first, invoke the repository skill with the directory path:
 
