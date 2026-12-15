@@ -784,9 +784,25 @@ export function formatExpense(summary, {dryRun, expenseId}) {
   return `${lines.join("\n")}\n`;
 }
 
+export function findPleoBffOrigin(resources) {
+  for (const resource of resources) {
+    const url = new URL(resource);
+
+    if (/(^|\.)product-web-v\d+-bff\.pleo\.io$/.test(url.hostname)) {
+      return url.origin;
+    }
+  }
+
+  return null;
+}
+
 async function capturePleoSession(browser) {
   const existingPages = await browser.pages();
   const page = await browser.newPage({background: true});
+  const bffRequestPromise = page.waitForRequest(
+    (request) => findPleoBffOrigin([request.url()]) !== null,
+    {timeout: 10000},
+  ).catch(() => null);
 
   try {
     await page.goto(PLEO_APP_URL, {waitUntil: "domcontentloaded"});
@@ -823,16 +839,23 @@ async function capturePleoSession(browser) {
         continue;
       }
 
-      const resource = await candidate.evaluate(() => (
+      const resources = await candidate.evaluate(() => (
         performance.getEntriesByType("resource")
           .map((entry) => entry.name)
-          .find((url) => url.includes("product-web-v2-bff.pleo.io"))
       ));
+      const origin = findPleoBffOrigin(resources);
 
-      if (resource) {
-        bffOrigin = new URL(resource).origin;
+      if (origin) {
+        bffOrigin = origin;
         break;
       }
+    }
+
+    if (!bffOrigin) {
+      const bffRequest = await bffRequestPromise;
+      bffOrigin = bffRequest
+        ? findPleoBffOrigin([bffRequest.url()])
+        : null;
     }
 
     if (!bffOrigin) {

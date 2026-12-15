@@ -8,6 +8,7 @@ import {
   buildExpenseData,
   catalogEntries,
   discoverReceiptGroups,
+  findPleoBffOrigin,
   formatExpense,
   normalizeMinorMoney,
   normalizeRecentExpense,
@@ -63,6 +64,16 @@ test("parses recent expense options", () => {
   );
   assert.equal(parseRecentLimit("5"), 5);
   assert.throws(() => parseRecentLimit("0"), /positive integer/);
+});
+
+test("discovers the current versioned Pleo BFF origin", () => {
+  assert.equal(
+    findPleoBffOrigin([
+      "https://app.pleo.io/static/app.js",
+      "https://example.product-web-v3-bff.pleo.io/expenses.expenseList.getExpenses",
+    ]),
+    "https://example.product-web-v3-bff.pleo.io",
+  );
 });
 
 test("normalizes a recent expense", () => {
