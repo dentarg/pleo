@@ -10,7 +10,8 @@ process every expense group. Treat the first directory in the request as the
 target. Ask for a path only when none can be inferred.
 
 Read the repository's `AGENTS.md` and preserve all receipt contents. This task
-authorizes renaming files, not changing their bytes or submitting expenses.
+authorizes renaming receipt files and writing the verified metadata described
+below, not changing receipt bytes or submitting expenses.
 
 ## Inspect
 
@@ -106,6 +107,21 @@ Build and review a complete old-to-new mapping before applying any rename.
 Reject duplicate destinations and do not overwrite files. Normalize `.PDF` and
 `.PNG` extensions to lowercase while renaming.
 
+## Preserve original amounts for CSV descriptions
+
+After renaming, write `pleo-receipts.json` in the receipt directory. Key entries
+by the exact final primary filename and store `originalAmount` as a positive
+JSON number and `originalCurrency` as its uppercase ISO currency code. Use the
+verified original charge, including merchant surcharges and discounts, not an
+estimated conversion from SEK. If a folio covers multiple expenses, record only
+the original amount allocated to that expense. Supporting files need no entry.
+Preserve unrelated existing entries, and update keys when renaming receipts.
+
+The CLI uses this metadata to include original non-SEK amounts in CSV
+Descriptions, alongside the merchant, note, and resolved attendee names. The
+claim amount remains the reconciled SEK amount. Do not duplicate this added
+information in the filename comment or expense note.
+
 ## Validate
 
 Run the bundled validator from the repository root:
@@ -120,7 +136,9 @@ against the live or saved catalogs used during analysis.
 
 When authenticated browser access is available, run `./pleo expense DIRECTORY`
 without `--submit` or directory-wide `--attendee` overrides, and review every
-resolved value, especially each group's attendee names and expense note. Never
+resolved value, especially each group's attendee names and expense note. Check
+the CSV descriptions include the verified original non-SEK amounts and attendees.
+Never
 add `--submit` unless the user explicitly requests submission after reviewing
 the dry run.
 

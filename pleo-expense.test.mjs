@@ -12,6 +12,7 @@ import {
   discoverReceiptGroups,
   findPleoBffOrigin,
   formatExpense,
+  formatExpenseCsv,
   normalizeMinorMoney,
   normalizeRecentExpense,
   normalizeNote,
@@ -20,6 +21,7 @@ import {
   parseReceipt,
   parseReceiptFilename,
   receiptMimeType,
+  readReceiptMetadata,
   resolveCountryCode,
   selectUnique,
   summarizeRecentExpenses,
@@ -561,4 +563,52 @@ test("groups supporting files by comment when expense metadata is identical", as
   );
   await writeFile(join(directory, `${stem}_Internet_unknown_2.png`), "fixture");
   await assert.rejects(discoverReceiptGroups(directory), /no primary receipt/);
+});
+
+test("includes original currency and readable attendees in CSV descriptions", () => {
+  const csv = formatExpenseCsv([{
+    amount: 733.17,
+    currency: "SEK",
+    merchant: "Example Cafe",
+    note: "Team dinner",
+    originalAmount: 105,
+    originalCurrency: "AUD",
+    attendees: ["Alice Example", "Bob Sample"],
+    receiptDate: "2026-12-01",
+  }, {
+    amount: 29,
+    currency: "SEK",
+    merchant: "Example Transit",
+    originalAmount: 29,
+    originalCurrency: "SEK",
+    attendees: [],
+    receiptDate: "2026-12-01",
+  }], "2026-12-18");
+
+  assert.equal(csv, [
+    '"Amount","Purchase date","Receipt submitted","Paid","Description"',
+    '733.17,"2026-12-01","2026-12-18","","Example Cafe — Team dinner — AUD 105.00 — Attendees: Alice Example and Bob Sample"',
+    '29,"2026-12-01","2026-12-18","","Example Transit"',
+    "",
+  ].join("\n"));
+});
+
+test("loads verified original amounts by primary filename and rejects invalid money", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-metadata-test-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+  const receipt = join(directory, "receipt.png");
+  const path = join(directory, "pleo-receipts.json");
+  assert.deepEqual(await readReceiptMetadata(receipt), {});
+  const entry = {originalAmount: 35, originalCurrency: "AUD"};
+  await writeFile(path, JSON.stringify({"receipt.png": entry}));
+  assert.deepEqual(await readReceiptMetadata(receipt), entry);
+  assert.deepEqual(await readReceiptMetadata(join(directory, "other.pdf")), {});
+  for (const invalid of [
+    {...entry, originalAmount: "35"},
+    {...entry, originalAmount: 0},
+    {...entry, originalCurrency: "XYZ"},
+  ]) {
+    await writeFile(path, JSON.stringify({"receipt.png": invalid}));
+    await assert.rejects(readReceiptMetadata(receipt), /Invalid original amount or currency/);
+  }
 });

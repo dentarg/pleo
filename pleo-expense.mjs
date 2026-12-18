@@ -3,7 +3,7 @@
 import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {readdir, readFile, stat, writeFile} from "node:fs/promises";
-import {basename, extname, join} from "node:path";
+import {basename, dirname, extname, join} from "node:path";
 import process from "node:process";
 import {fileURLToPath, pathToFileURL} from "node:url";
 
@@ -402,13 +402,29 @@ function csvCell(value) {
   return `"${String(value ?? "").replaceAll('"', '""')}"`;
 }
 
+function expenseDescription(summary) {
+  const original = summary.originalCurrency && summary.originalCurrency !== "SEK"
+    ? new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: summary.originalCurrency,
+      currencyDisplay: "code",
+    }).format(summary.originalAmount).replaceAll("\u00a0", " ")
+    : null;
+  const attendees = summary.attendees?.length
+    ? `Attendees: ${new Intl.ListFormat("en", {style: "long"}).format(summary.attendees)}`
+    : null;
+
+  return [summary.merchant, summary.note, original, attendees]
+    .filter(Boolean).join(" — ");
+}
+
 export function formatExpenseCsv(summaries, submittedDate) {
   const rows = summaries.map((summary) => [
     summary.amount,
     summary.receiptDate,
     submittedDate,
     "",
-    [summary.merchant, summary.note].filter(Boolean).join(" — "),
+    expenseDescription(summary),
   ]);
 
   return [
@@ -1210,6 +1226,39 @@ function validateBrowser() {
   }
 }
 
+export async function readReceiptMetadata(receiptPath) {
+  const path = join(dirname(receiptPath), "pleo-receipts.json");
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return {};
+    }
+    throw error;
+  }
+
+  const metadata = JSON.parse(text);
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+    throw new Error(`Invalid receipt metadata: ${path}`);
+  }
+  const entry = metadata[basename(receiptPath)];
+  if (entry === undefined) {
+    return {};
+  }
+  if (
+    !entry || !Number.isFinite(entry.originalAmount) || entry.originalAmount <= 0
+    || !Intl.supportedValuesOf("currency").includes(entry.originalCurrency)
+  ) {
+    throw new Error(`Invalid original amount or currency for ${basename(receiptPath)} in ${path}`);
+  }
+
+  return {
+    originalAmount: entry.originalAmount,
+    originalCurrency: entry.originalCurrency,
+  };
+}
+
 async function prepareExpense(session, parsedOptions) {
   const filenameOptions = parseReceiptFilename(parsedOptions.receipts[0]) ?? {};
   const options = {
@@ -1230,7 +1279,9 @@ async function prepareExpense(session, parsedOptions) {
     : "";
   const receipt = parseReceipt(receiptText, options);
   const resolved = await resolveExpenseFields(session, options, receipt);
+  const metadata = await readReceiptMetadata(options.receipts[0]);
   const summary = {
+    ...metadata,
     accountingDate: resolved.accountingDate,
     amount: receipt.amount,
     attendees: resolved.attendees.map((entry) => entry.name),

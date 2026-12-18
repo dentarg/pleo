@@ -53,7 +53,10 @@ not merely from the filename appearing in the file input.
   metadata, excluding its optional comment, with consecutive `_2`, `_3`, and
   later suffixes. The CLI validates every group before submitting it.
 - Directory expense runs write `pleo-expenses.csv` with purchase and submission
-  dates, an empty paid date, and the merchant plus note as the description.
+  dates, an empty paid date, and a description containing merchant, note,
+  verified original non-SEK amount, and resolved attendee names. Store original
+  amounts in `pleo-receipts.json`, keyed by the exact primary filename, with
+  numeric `originalAmount` and uppercase `originalCurrency` fields.
 - Distinct comments may separate otherwise-identical primary receipt names.
   For those groups, supporting files must repeat the complete primary comment
   before `_2`, `_3`, etc. Comment-free supporting files remain ambiguous.

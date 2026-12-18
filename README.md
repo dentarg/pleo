@@ -136,8 +136,29 @@ Preview or submit every receipt group in the directory:
 
 Every directory run also writes `pleo-expenses.csv` inside that directory.
 Each row contains the numeric amount, purchase date, current receipt-submission
-date, an empty paid date, and a description combining the merchant and expense
-note. Direct receipt-file runs do not create a CSV.
+date, an empty paid date, and a description combining the merchant, expense
+note, verified original non-SEK amount, and resolved attendee names. For example,
+using fictional names: `Example Cafe — Team dinner — AUD 105.00 — Attendees:
+Alice Example and Bob Sample`. The numeric Amount column remains the claim amount.
+Direct receipt-file runs do not create a CSV.
+
+Store verified original amounts in `pleo-receipts.json` beside the receipts,
+keyed by the exact primary filename:
+
+```json
+{
+  "2026-12-18_Cafe_733.17_SEK_external__se_Team_dinner.pdf": {
+    "originalAmount": 105,
+    "originalCurrency": "AUD"
+  }
+}
+```
+
+The preparation skill writes this metadata after reconciliation. Update its keys
+when renaming primary receipts. Missing entries omit the original amount from
+the CSV; invalid amounts or currency codes stop processing. Metadata only adds
+context to summaries and CSV descriptions; it never changes the submitted
+amount, currency, or expense note.
 
 To have Claude Code or Codex analyze, reconcile, and rename an unprepared
 receipt directory first, invoke the repository skill with the directory path:
