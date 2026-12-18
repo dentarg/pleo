@@ -90,7 +90,7 @@ Receipt filename:
   Join attendee tokens with +; --attendee overrides filename attendees.
 
 Supporting filename:
-  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN]_N.{pdf,png}
+  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN][_COMMENT]_N.{pdf,png}
 
 Directory output:
   pleo-expenses.csv
@@ -306,9 +306,10 @@ export async function discoverReceiptGroups(directory) {
       && Number(supportingMatch[2]) >= 2
       && supportingIdentity
     ) {
-      const supporting = supportingByStem.get(supportingIdentity) ?? [];
+      const supportingStem = supportingMatch[1];
+      const supporting = supportingByStem.get(supportingStem) ?? [];
       supporting.push({filename, number: Number(supportingMatch[2])});
-      supportingByStem.set(supportingIdentity, supporting);
+      supportingByStem.set(supportingStem, supporting);
     } else if (parseReceiptFilename(filename)) {
       const identity = receiptIdentity(filename);
       const primaryFilenames = primaryByStem.get(identity) ?? [];
@@ -323,23 +324,34 @@ export async function discoverReceiptGroups(directory) {
     throw new Error(`Unrecognized receipt filenames: ${invalid.join(", ")}`);
   }
 
-  for (const primaryStem of supportingByStem.keys()) {
-    if (!primaryByStem.has(primaryStem)) {
-      throw new Error(`Supporting files have no primary receipt: ${primaryStem}`);
+  const supportingByPrimary = new Map();
+  const primaryFilenames = [...primaryByStem.values()].flat();
+
+  for (const [supportingStem, supporting] of supportingByStem) {
+    // A description identifies one expense when base metadata is identical.
+    const matches = primaryByStem.get(supportingStem) ?? primaryFilenames.filter(
+      (filename) => filename.slice(0, -extname(filename).length) === supportingStem,
+    );
+
+    if (matches.length === 0) {
+      throw new Error(`Supporting files have no primary receipt: ${supportingStem}`);
     }
 
-    if (primaryByStem.get(primaryStem).length > 1) {
+    if (matches.length > 1) {
       throw new Error(
-        `Supporting files match multiple primary receipts: ${primaryStem}`,
+        `Supporting files match multiple primary receipts: ${supportingStem}`,
       );
     }
+
+    const [primary] = matches;
+    supportingByPrimary.set(primary, [
+      ...(supportingByPrimary.get(primary) ?? []),
+      ...supporting,
+    ]);
   }
 
-  const groups = [...primaryByStem].flatMap(([
-    primaryStem,
-    primaryFilenames,
-  ]) => primaryFilenames.map((primaryFilename) => {
-    const supporting = (supportingByStem.get(primaryStem) ?? [])
+  const groups = primaryFilenames.map((primaryFilename) => {
+    const supporting = (supportingByPrimary.get(primaryFilename) ?? [])
       .sort((left, right) => left.number - right.number);
     const expectedNumbers = supporting.map((_, index) => index + 2);
     const actualNumbers = supporting.map(({number}) => number);
@@ -354,7 +366,7 @@ export async function discoverReceiptGroups(directory) {
       join(directory, primaryFilename),
       ...supporting.map(({filename}) => join(directory, filename)),
     ];
-  }));
+  });
 
   if (groups.length === 0) {
     throw new Error(`No primary receipt files found in ${directory}`);

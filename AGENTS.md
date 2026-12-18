@@ -54,8 +54,9 @@ not merely from the filename appearing in the file input.
   later suffixes. The CLI validates every group before submitting it.
 - Directory expense runs write `pleo-expenses.csv` with purchase and submission
   dates, an empty paid date, and the merchant plus note as the description.
-- Distinct comments may separate otherwise-identical primary receipt names;
-  supporting files are ambiguous and unsupported for those duplicate groups.
+- Distinct comments may separate otherwise-identical primary receipt names.
+  For those groups, supporting files must repeat the complete primary comment
+  before `_2`, `_3`, etc. Comment-free supporting files remain ambiguous.
 - Open temporary host-browser tabs with `browser.newPage({background: true})`
   so automation does not steal window focus.
 - User-provided files are normally under `/app`; confirm with `pwd` and `ls`

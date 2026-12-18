@@ -543,3 +543,22 @@ test("keeps directory attendees, descriptions, and supporting files per expense"
   await writeFile(join(directory, `${stem}_2.pdf`), "fixture");
   await assert.rejects(discoverReceiptGroups(directory), /no primary receipt/);
 });
+
+test("groups supporting files by comment when expense metadata is identical", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-comment-groups-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+  const stem = "2026-12-14_Example_Air_230.10_SEK_related_alpha_fi";
+  const filenames = [
+    `${stem}_Internet_outbound.pdf`,
+    `${stem}_Internet_outbound_2.png`,
+    `${stem}_Internet_return.pdf`,
+    `${stem}_Internet_return_2.png`,
+  ];
+  await Promise.all(filenames.map((filename) => writeFile(join(directory, filename), "fixture")));
+  assert.deepEqual(
+    (await discoverReceiptGroups(directory)).map((group) => group.map((path) => basename(path))),
+    [filenames.slice(0, 2), filenames.slice(2)],
+  );
+  await writeFile(join(directory, `${stem}_Internet_unknown_2.png`), "fixture");
+  await assert.rejects(discoverReceiptGroups(directory), /no primary receipt/);
+});

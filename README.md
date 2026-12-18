@@ -121,10 +121,11 @@ consecutive suffixes starting at `_2`. PDF and PNG formats may be mixed:
 2026-01-15_Example_Transit_42_EUR_category-token_project-token_DE_3.pdf
 ```
 
-Supporting filenames do not need to repeat the primary receipt's comment.
-Comments may distinguish primary receipts whose other filename metadata is
-identical. Such receipts cannot have supporting files because a comment-free
-supporting filename would not identify which expense it belongs to.
+Supporting filenames normally omit the primary receipt's comment. When
+comments distinguish primary receipts with otherwise-identical metadata,
+repeat the complete comment before the supporting number, for example
+`..._Internet_outbound_2.png`. A comment-free supporting filename is rejected
+when it could belong to more than one primary receipt.
 
 Preview or submit every receipt group in the directory:
 

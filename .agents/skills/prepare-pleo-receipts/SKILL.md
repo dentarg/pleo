@@ -97,6 +97,11 @@ same metadata stem, including the identical attendee segment but excluding
 any optional comment, with consecutive `_2`, `_3`, and later suffixes. Prefer
 the itemized or tax receipt as primary and use card slips and bank screenshots as supporting files.
 
+If separate expenses have identical metadata, distinguish their primary files
+with descriptive comments. For these groups only, repeat the complete comment
+in each supporting filename before `_2`, `_3`, and later suffixes so the CLI
+can identify the correct primary receipt.
+
 Build and review a complete old-to-new mapping before applying any rename.
 Reject duplicate destinations and do not overwrite files. Normalize `.PDF` and
 `.PNG` extensions to lowercase while renaming.
