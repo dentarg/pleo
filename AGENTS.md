@@ -33,14 +33,18 @@ not merely from the filename appearing in the file input.
 
 ## Pleo expense entry
 
-- Use `./pleo categories`, `./pleo countries`, and `./pleo projects` to obtain
-  filename tokens.
+- Use `./pleo attendees`, `./pleo categories`, `./pleo countries`, and
+  `./pleo projects` to obtain filename tokens.
 - Country values must exactly match a token from `./pleo countries`.
 - Use `./pleo recent [--limit NUMBER] [--json]` to inspect recent expenses,
   their transaction and review statuses, whether a receipt is uploaded, and
   the approved reimbursement balance awaiting payout.
 - Name receipts as
-  `YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_COMMENT].{pdf,png}`.
+  `YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN][_COMMENT].{pdf,png}`.
+- Store per-expense attendees after the country as `_attendees=TOKEN+TOKEN`,
+  using tokens from `./pleo attendees`. Put the expense description after that
+  segment. Supporting files repeat attendees but omit the description.
+  Explicit `--attendee` options override filename attendees for every group.
 - Leave the project segment empty (`CATEGORY__COUNTRY`) when an expense has no
   project.
 - Use `./pleo expense RECEIPT [SUPPORTING ...]` for a dry run, then

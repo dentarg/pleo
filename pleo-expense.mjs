@@ -23,7 +23,7 @@ const RECEIPT_MIME_TYPES = new Map([
   [".png", "image/png"],
 ]);
 const RECEIPT_FILENAME_PATTERN =
-  /^((20\d{2}-\d{2}-\d{2})_(.+)_([\d]+(?:[.,]\d+)?)_([A-Z]{3})_([^_]+)_([^_]*)_([A-Z]{2}))(?:_(.+))?\.(?:pdf|png)$/i;
+  /^((20\d{2}-\d{2}-\d{2})_(.+)_([\d]+(?:[.,]\d+)?)_([A-Z]{3})_([^_]+)_([^_]*)_([A-Z]{2})(?:_attendees=([a-z0-9-]+(?:\+[a-z0-9-]+)*))?)(?:_(.+))?\.(?:pdf|png)$/i;
 
 export function receiptMimeType(path) {
   return RECEIPT_MIME_TYPES.get(extname(path).toLocaleLowerCase("en")) ?? null;
@@ -85,11 +85,12 @@ Expense options:
   --help                Show this help
 
 Receipt filename:
-  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_COMMENT].{pdf,png}
+  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN][_COMMENT].{pdf,png}
   Use CATEGORY__COUNTRY when the expense has no project.
+  Join attendee tokens with +; --attendee overrides filename attendees.
 
 Supporting filename:
-  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY_N.{pdf,png}
+  YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN]_N.{pdf,png}
 
 Directory output:
   pleo-expenses.csv
@@ -244,7 +245,14 @@ export function summarizeRecentExpenses(expenses) {
 
 function matchReceiptFilename(filename) {
   const name = filename?.split(/[\\/]/).pop();
-  return name?.match(RECEIPT_FILENAME_PATTERN) ?? null;
+  const match = name?.match(RECEIPT_FILENAME_PATTERN);
+
+  // Do not silently turn malformed attendee metadata into an expense note.
+  if (!match || /^attendees=/i.test(match[10] ?? "")) {
+    return null;
+  }
+
+  return match;
 }
 
 export function parseReceiptFilename(filename) {
@@ -261,7 +269,8 @@ export function parseReceiptFilename(filename) {
     currency: match[5].toUpperCase(),
     date: match[2],
     merchant: match[3].replaceAll("_", " "),
-    ...(match[9] ? {note: match[9].replaceAll("_", " ")} : {}),
+    ...(match[9] ? {attendees: match[9].toLowerCase().split("+")} : {}),
+    ...(match[10] ? {note: match[10].replaceAll("_", " ")} : {}),
     project: match[7] || null,
   };
 }

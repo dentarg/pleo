@@ -41,7 +41,7 @@ balance that Pleo still owes you is shown separately as awaiting payout.
 Name receipts using the category and project tokens:
 
 ```text
-YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_COMMENT].{pdf,png}
+YYYY-MM-DD_MERCHANT_AMOUNT_CURRENCY_CATEGORY_PROJECT_COUNTRY[_attendees=TOKEN+TOKEN][_COMMENT].{pdf,png}
 ```
 
 For example:
@@ -67,12 +67,12 @@ Create it after reviewing the preview:
 ```
 
 List available employees and saved external contacts, then repeat `--attendee`
-for each person to include:
+for each person to include (the examples use fictional names):
 
 ```sh
 ./pleo attendees
 ./pleo attendees --json
-./pleo expense receipt.pdf --attendee alice-smith --attendee bob-jones
+./pleo expense receipt.pdf --attendee alice-example --attendee bob-sample
 ```
 
 Use tokens from the listing or quote a person's name. Ambiguous names and
@@ -80,9 +80,21 @@ unknown attendees are rejected; duplicate selections are included only once.
 The listing includes each person's type and company to distinguish contacts
 with the same name. The dry run shows all selected names before submission.
 Only explicitly selected people are included, so select yourself too when
-appropriate. For a directory, the selections apply to every expense group;
-process receipts separately when attendees differ. Receipt filenames are
-unchanged. Creating new external contacts is not supported.
+appropriate. Creating new external contacts is not supported.
+
+For per-expense attendees in a directory, add `_attendees=` after the country,
+join tokens from `./pleo attendees` with `+`, and put the description after it:
+
+```text
+2026-12-18_Cafe_42_SEK_external__se_attendees=alice-example+bob-sample_Team_dinner.pdf
+2026-12-18_Cafe_42_SEK_external__se_attendees=alice-example+bob-sample_2.png
+```
+
+`./pleo expense DIRECTORY` resolves each primary receipt's attendees and note
+independently. Supporting files must repeat the same attendee segment in the
+same order, excluding the description. Omit the attendee segment when none are
+specified; existing filenames still work. Explicit `--attendee` options replace
+filename attendees and apply to every group in a directory.
 
 The first file is the primary receipt and supplies filename metadata. Country
 is required. The optional comment becomes the expense note; underscores in it
@@ -137,9 +149,11 @@ receipt directory first, invoke the repository skill with the directory path:
 $prepare-pleo-receipts receipts/
 ```
 
-The skill always uses the actual charged SEK amount in filenames, groups card
-slips and statements with their primary receipts, and validates the directory
-without submitting expenses.
+The skill resolves attendee names from original filenames and preserves the
+remaining descriptive text as the expense note, omitting dates, merchant names,
+and other metadata already captured in expense fields. It uses the actual
+charged SEK amount in filenames, groups card slips and statements with their primary
+receipts, and validates the directory without submitting expenses.
 
 The directory scan rejects unrecognized receipt names, orphaned supporting
 files, and gaps in the supporting-file sequence before creating any expenses.

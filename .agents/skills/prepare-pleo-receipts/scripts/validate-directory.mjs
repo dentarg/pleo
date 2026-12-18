@@ -44,6 +44,8 @@ if (!directory || extraArguments.length > 0) {
         `at=info date=${metadata.date}`
         + ` merchant=${JSON.stringify(metadata.merchant)}`
         + ` amount_sek=${metadata.amount.toFixed(2)}`
+        + ` attendees=${JSON.stringify(metadata.attendees ?? [])}`
+        + ` note=${JSON.stringify(metadata.note ?? "")}`
         + ` files=${group.length}\n`,
       );
     }

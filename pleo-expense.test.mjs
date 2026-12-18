@@ -476,3 +476,70 @@ test("requires unambiguous active attendees and distinguishes duplicate names", 
   assert.throws(() => parseArgs(["projects", "--attendee", "alice"]), /only supported/);
   assert.deepEqual(resolveAttendees(entries), []);
 });
+
+test("reads attendees and the description separately from receipt filenames", () => {
+  const metadata = parseReceiptFilename(
+    "2026-12-18_Cafe_42_SEK_external__se_attendees=alice-smith+bob-jones_Team_dinner.png",
+  );
+  assert.deepEqual(metadata, {
+    amount: 42,
+    attendees: ["alice-smith", "bob-jones"],
+    category: "external",
+    country: "SE",
+    currency: "SEK",
+    date: "2026-12-18",
+    merchant: "Cafe",
+    note: "Team dinner",
+    project: null,
+  });
+  assert.deepEqual(parseReceiptFilename(
+    "2026-12-18_Cafe_42_SEK_external__se_attendees=alice-smith.PDF",
+  ).attendees, ["alice-smith"]);
+  for (const suffix of ["attendees=", "attendees=alice++bob", "attendees=alice,bob"]) {
+    assert.equal(parseReceiptFilename(
+      `2026-12-18_Cafe_42_SEK_external__se_${suffix}.pdf`,
+    ), null);
+  }
+});
+
+test("keeps directory attendees, descriptions, and supporting files per expense", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pleo-attendees-test-"));
+  context.after(() => rm(directory, {force: true, recursive: true}));
+  const stem = "2026-12-18_Cafe_42_SEK_external__se";
+  const first = `${stem}_attendees=alice-smith`;
+  const second = `${stem}_attendees=bob-jones`;
+  const filenames = [
+    `${first}_Team_dinner.png`, `${first}_2.pdf`,
+    `${second}_Client_lunch.pdf`, `${second}_2.png`,
+  ];
+  await Promise.all(filenames.map((filename) => writeFile(join(directory, filename), "fixture")));
+  const groups = await discoverReceiptGroups(directory);
+  assert.deepEqual(groups.map((group) => group.map((path) => basename(path))), [
+    filenames.slice(0, 2), filenames.slice(2),
+  ]);
+  const entries = attendeeEntries([
+    {id: "1", type: "Employee", firstName: "Alice", lastName: "Smith"},
+    {id: "2", type: "Contact", firstName: "Bob", lastName: "Jones"},
+  ]);
+  const payloads = groups.map(([primary]) => {
+    const options = {...parseReceiptFilename(primary), ...parseArgs(["expense", directory])};
+    return buildExpenseData({
+      options,
+      receipt: parseReceipt("", options),
+      receiptBuffer: Buffer.from(primary),
+      resolved: {
+        accountingDate: options.date,
+        attendees: resolveAttendees(entries, options.attendees),
+        category: {id: "category-1"},
+        country: options.country,
+      },
+    });
+  });
+  assert.deepEqual(payloads.map(({attendees, note}) => ({attendees, note})), [
+    {attendees: [{id: "1", type: "Employee"}], note: "Team dinner"},
+    {attendees: [{id: "2", type: "Contact"}], note: "Client lunch"},
+  ]);
+
+  await writeFile(join(directory, `${stem}_2.pdf`), "fixture");
+  await assert.rejects(discoverReceiptGroups(directory), /no primary receipt/);
+});
