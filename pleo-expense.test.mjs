@@ -5,6 +5,8 @@ import {basename, join} from "node:path";
 import test from "node:test";
 
 import {
+  attendeeEntries,
+  resolveAttendees,
   buildExpenseData,
   catalogEntries,
   discoverReceiptGroups,
@@ -425,4 +427,52 @@ test("requires a unique project match", () => {
     () => selectUnique(items, "Alpha", (item) => item.label, "project"),
     /Multiple project values matched/,
   );
+});
+
+test("resolves repeated attendee options into the preview and expense payload", () => {
+  assert.equal(parseArgs(["attendees", "--json"]).command, "attendees");
+  const options = parseArgs([
+    "expense", "receipt.pdf", "--attendee", "alice-smith",
+    "--attendee", "Bob Jones", "--attendee", "Alice Smith",
+  ]);
+  const attendees = resolveAttendees(attendeeEntries([
+    {id: "employee-1", type: "Employee", firstName: "Alice", lastName: "Smith"},
+    {id: "contact-1", type: "Contact", firstName: "Bob", lastName: "Jones"},
+  ]), options.attendees);
+  const data = buildExpenseData({
+    options,
+    receipt: {amount: 42, currency: "SEK", merchant: "Restaurant"},
+    receiptBuffer: Buffer.from("receipt"),
+    resolved: {
+      accountingDate: "2026-12-18",
+      attendees,
+      category: {id: "category-1"},
+      country: "SE",
+    },
+  });
+
+  assert.deepEqual(data.attendees, [
+    {id: "employee-1", type: "Employee"},
+    {id: "contact-1", type: "Contact"},
+  ]);
+  assert.match(formatExpense({
+    attendees: attendees.map((entry) => entry.name),
+  }, {dryRun: true}), /^Attendees\s+Alice Smith, Bob Jones$/m);
+});
+
+test("requires unambiguous active attendees and distinguishes duplicate names", () => {
+  const entries = attendeeEntries([
+    {id: "1", type: "Employee", firstName: "Alice", lastName: "Smith"},
+    {id: "2", type: "Contact", firstName: "Alice", lastName: "Smith"},
+    {id: "3", type: "Employee", firstName: "Bob", isDeactivated: true},
+  ]);
+
+  assert.equal(new Set(entries.map((entry) => entry.token)).size, 2);
+  assert.equal(resolveAttendees(entries, [entries[0].token])[0], entries[0]);
+  assert.throws(() => resolveAttendees(entries, ["Alice Smith"]), /Multiple attendee/);
+  assert.throws(() => resolveAttendees(entries, ["Bob"]), /No attendee/);
+  assert.throws(() => resolveAttendees(entries, [" "]), /token or name is required/);
+  assert.throws(() => parseArgs(["expense", "receipt.pdf", "--attendee"]), /Missing value/);
+  assert.throws(() => parseArgs(["projects", "--attendee", "alice"]), /only supported/);
+  assert.deepEqual(resolveAttendees(entries), []);
 });

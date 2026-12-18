@@ -1,6 +1,6 @@
 # Pleo expense CLI
 
-This CLI lists Pleo categories, countries, and projects; creates an
+This CLI lists Pleo attendees, categories, countries, and projects; creates an
 out-of-pocket expense; and uploads its PDF or PNG receipts without navigating
 the Pleo UI. It uses the authenticated host browser only to obtain a
 short-lived Pleo session; credentials are neither requested nor stored. Its
@@ -13,9 +13,10 @@ Install dependencies:
 npm install
 ```
 
-List the valid filename tokens:
+List the available attendee, category, country, and project tokens:
 
 ```sh
+./pleo attendees
 ./pleo categories
 ./pleo countries
 ./pleo projects
@@ -64,6 +65,24 @@ Create it after reviewing the preview:
   bank-statement.pdf \
   --submit
 ```
+
+List available employees and saved external contacts, then repeat `--attendee`
+for each person to include:
+
+```sh
+./pleo attendees
+./pleo attendees --json
+./pleo expense receipt.pdf --attendee alice-smith --attendee bob-jones
+```
+
+Use tokens from the listing or quote a person's name. Ambiguous names and
+unknown attendees are rejected; duplicate selections are included only once.
+The listing includes each person's type and company to distinguish contacts
+with the same name. The dry run shows all selected names before submission.
+Only explicitly selected people are included, so select yourself too when
+appropriate. For a directory, the selections apply to every expense group;
+process receipts separately when attendees differ. Receipt filenames are
+unchanged. Creating new external contacts is not supported.
 
 The first file is the primary receipt and supplies filename metadata. Country
 is required. The optional comment becomes the expense note; underscores in it

@@ -58,6 +58,7 @@ const TOKEN_STOP_WORDS = new Set([
 
 function usage() {
   return `Usage:
+  ./pleo attendees [--json]
   ./pleo categories [--json]
   ./pleo countries [--json]
   ./pleo projects [--json]
@@ -70,6 +71,7 @@ Recent options:
   --json                Print machine-readable output
 
 Expense options:
+  --attendee TOKEN      Add an attendee (repeat for multiple people)
   --amount NUMBER       Override the extracted amount
   --category TOKEN      Override the filename category
   --country CODE        Override the filename country
@@ -103,7 +105,7 @@ export function parseArgs(argv) {
   };
   const args = [...argv];
 
-  if (["categories", "countries", "projects", "recent"].includes(args[0])) {
+  if (["attendees", "categories", "countries", "projects", "recent"].includes(args[0])) {
     options.command = args.shift();
   } else if (args[0] === "expense") {
     options.command = args.shift();
@@ -149,7 +151,15 @@ export function parseArgs(argv) {
       throw new Error(`Missing value for ${argument}`);
     }
 
-    options[name] = value;
+    if (name === "attendee") {
+      if (options.command !== "expense") {
+        throw new Error("--attendee is only supported for expenses");
+      }
+      options.attendees ??= [];
+      options.attendees.push(value);
+    } else {
+      options[name] = value;
+    }
     index += 1;
   }
 
@@ -609,6 +619,42 @@ function selectCatalogEntry(entries, query, kind) {
   return item;
 }
 
+export function attendeeEntries(attendees) {
+  const entries = attendees
+    .filter((attendee) => !attendee.isDeactivated)
+    .map((item) => {
+      const name = [item.firstName, item.lastName]
+        .filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      return {item, name, token: slugify(name)};
+    });
+
+  return entries.map((entry) => {
+    const unique = entry.token && entries.filter(
+      (candidate) => candidate.token === entry.token,
+    ).length === 1;
+    const token = unique ? entry.token : [
+      entry.token || "attendee",
+      entry.item.type.toLowerCase(),
+      entry.item.id,
+    ].join("-");
+
+    return {...entry, token};
+  }).sort((left, right) => left.token.localeCompare(right.token));
+}
+
+export function resolveAttendees(entries, queries = []) {
+  const selected = queries.map((query) => {
+    if (!query.trim()) {
+      throw new Error("An attendee token or name is required");
+    }
+    return selectCatalogEntry(entries, query, "attendee");
+  });
+  return selected.filter((entry, index) => selected.findIndex(
+    (candidate) => candidate.item.id === entry.item.id
+      && candidate.item.type === entry.item.type,
+  ) === index);
+}
+
 function formatCatalog(entries) {
   const width = Math.max("TOKEN".length, ...entries.map((entry) => entry.token.length));
   const lines = [
@@ -759,6 +805,7 @@ export function formatExpense(summary, {dryRun, expenseId}) {
     ["Category", summary.category],
     ["Project", summary.project ?? "None"],
     ["Country", summary.country],
+    ["Attendees", summary.attendees?.join(", ") || "None"],
     ["Note", summary.note || "None"],
     ["Receipt files", String(summary.receiptFiles)],
   ];
@@ -978,6 +1025,24 @@ async function fetchCategories(session) {
     .filter((account) => !account.hidden && account.name.trim());
 }
 
+async function fetchAttendees(session) {
+  const input = encodeURIComponent(JSON.stringify({orgWide: false}));
+  const response = await requestJson(
+    `${session.bffOrigin}/expenses.addExpense.getAttendees?input=${input}`,
+    {authorization: session.authorization},
+  );
+  const attendees = trpcData(response);
+
+  if (!Array.isArray(attendees) || attendees.some((attendee) => (
+    !attendee || typeof attendee.id !== "string" || !attendee.id
+    || !["Employee", "Contact"].includes(attendee.type)
+  ))) {
+    throw new Error("Pleo returned an invalid attendees response");
+  }
+
+  return attendeeEntries(attendees);
+}
+
 async function fetchProjectGroup(session) {
   const input = encodeURIComponent(JSON.stringify({
     tagGroupSettingsDrawer: false,
@@ -1004,7 +1069,7 @@ async function fetchProjectGroup(session) {
 
 async function resolveExpenseFields(session, options, receipt) {
   const headers = {authorization: session.authorization};
-  const [accounts, projectGroup, allowedResponse] =
+  const [accounts, projectGroup, allowedResponse, attendees] =
     await Promise.all([
       fetchCategories(session),
       options.project ? fetchProjectGroup(session) : null,
@@ -1012,6 +1077,7 @@ async function resolveExpenseFields(session, options, receipt) {
         `${session.bffOrigin}/expenses.addExpense.getExpenseAllowedFrom?input=%7B%7D`,
         headers,
       ),
+      options.attendees?.length ? fetchAttendees(session) : [],
     ]);
   const categoryEntry = selectCatalogEntry(
     catalogEntries(accounts, (account) => account.name),
@@ -1032,6 +1098,7 @@ async function resolveExpenseFields(session, options, receipt) {
   return {
     accountingDate,
     allowedFrom,
+    attendees: resolveAttendees(attendees, options.attendees),
     category: categoryEntry.item,
     country,
     project: projectEntry?.item ?? null,
@@ -1145,6 +1212,7 @@ async function prepareExpense(session, parsedOptions) {
   const summary = {
     accountingDate: resolved.accountingDate,
     amount: receipt.amount,
+    attendees: resolved.attendees.map((entry) => entry.name),
     category: resolved.category.name.trim(),
     country: resolved.country,
     currency: receipt.currency,
@@ -1217,7 +1285,10 @@ export function buildExpenseData({options, receipt, receiptBuffer, resolved}) {
       currency: receipt.currency,
       value: receipt.amount,
     },
-    attendees: [],
+    attendees: (resolved.attendees ?? []).map(({item}) => ({
+      id: item.id,
+      type: item.type,
+    })),
     idempotencyKey: deterministicUuid(receiptBuffer),
     merchantAddress: {
       country: resolved.country,
@@ -1275,6 +1346,21 @@ export async function main(argv = process.argv.slice(2)) {
 
   try {
     const session = await capturePleoSession(browser);
+
+    if (parsedOptions.command === "attendees") {
+      const entries = await fetchAttendees(session);
+      process.stdout.write(parsedOptions.json
+        ? `${JSON.stringify(entries.map(({item, name, token}) => ({
+          name,
+          token,
+          type: item.type,
+          company: item.companyName ?? null,
+        })), null, 2)}\n`
+        : `${formatTable(["TOKEN", "NAME", "TYPE", "COMPANY"], entries.map(
+          ({item, name, token}) => [token, name, item.type, item.companyName ?? ""],
+        ))}\n`);
+      return;
+    }
 
     if (parsedOptions.command === "categories") {
       const accounts = await fetchCategories(session);
