@@ -956,13 +956,20 @@ async function capturePleoSession(browser) {
   }
 }
 
-async function requestJson(url, {authorization, body, method = "GET"}) {
+export async function requestJson(url, {authorization, body, method = "GET"}) {
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const needsPayloadHash = ["POST", "PUT"].includes(method.toUpperCase());
   const response = await fetch(url, {
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: payload,
     headers: {
       accept: "application/json",
       authorization,
       ...(body === undefined ? {} : {"content-type": "application/json"}),
+      // CloudFront requires the SHA-256 of the exact body sent to Pleo's BFF.
+      ...(needsPayloadHash ? {
+        "x-amz-content-sha256": createHash("sha256")
+          .update(payload ?? "").digest("hex"),
+      } : {}),
       referer: "https://app.pleo.io/",
     },
     method,

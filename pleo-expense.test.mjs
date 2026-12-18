@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, join} from "node:path";
@@ -21,6 +22,7 @@ import {
   parseReceipt,
   parseReceiptFilename,
   receiptMimeType,
+  requestJson,
   readReceiptMetadata,
   resolveCountryCode,
   selectUnique,
@@ -611,4 +613,25 @@ test("loads verified original amounts by primary filename and rejects invalid mo
     await writeFile(path, JSON.stringify({"receipt.png": invalid}));
     await assert.rejects(readReceiptMetadata(receipt), /Invalid original amount or currency/);
   }
+});
+
+test("hashes the exact outgoing JSON bytes for Pleo POST and PUT requests", async (context) => {
+  const requests = [];
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(options);
+    return new Response(JSON.stringify({ok: true}), {status: 200});
+  });
+  const body = {0: {merchantName: "Example Café", note: "Dinner \"team\"", amount: {value: 42}}};
+  for (const method of ["POST", "PUT"]) {
+    assert.deepEqual(await requestJson("https://example.invalid/expense", {
+      authorization: "Bearer example-token", body, method,
+    }), {ok: true});
+    const request = requests.at(-1);
+    assert.deepEqual(JSON.parse(request.body), body);
+    assert.equal(request.headers["x-amz-content-sha256"],
+      createHash("sha256").update(Buffer.from(request.body, "utf8")).digest("hex"));
+  }
+  await requestJson("https://example.invalid/expense", {authorization: "Bearer example-token"});
+  assert.equal(requests.at(-1).headers["x-amz-content-sha256"], undefined);
+  assert.equal(requests.at(-1).body, undefined);
 });
