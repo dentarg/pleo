@@ -79,3 +79,13 @@ not merely from the filename appearing in the file input.
 - Avoid typing ISO dates into the browser's native date widget: segment-based
   input can silently produce another date. Compare the ISO receipt date with
   Pleo's `getExpenseAllowedFrom` value and submit the later date directly.
+
+## Example data
+
+Use fictional names and identifiers in documentation, skills, code examples,
+and test fixtures. Never copy real people's names, attendee tokens, email
+addresses, or account identifiers from receipts or live Pleo responses into
+these materials. Use clearly fictional examples such as `Alice Example` and
+`alice-example`, and label them as fictional when helpful. This rule does not
+apply to actual receipt preparation or expense submission, which must retain
+accurate data.
